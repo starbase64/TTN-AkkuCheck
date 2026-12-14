@@ -222,24 +222,96 @@ public class Main extends Activity {
             for(String id:ids.subList(0,Math.min(5,ids.size())))bar(componentName(id)+" · "+fmt(parts.optDouble(id))+" mAh",parts.optDouble(id),parts.optDouble(ids.get(0)));
         }
         label(tr("Charge level over time","Akkustand im Verlauf"),17);
+        button(tr("Export report as CSV","Bericht als CSV exportieren"),()->{
+            Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv").putExtra(Intent.EXTRA_TITLE,"AkkuCheck.csv");
+            startActivityForResult(create,2);
+        });
         JSONArray points=r.optJSONArray("levels");
         if(points==null||points.length()<2){label(tr("No recorded series of charge levels in this analysis.","Diese Auswertung enthält keine Messreihe zum Akkustand."),15);return;}
         final long[] times=new long[points.length()];final int[] values=new int[times.length];
         for(int i=0;i<times.length;i++){JSONArray pair=points.getJSONArray(i);times[i]=pair.getLong(0);values[i]=pair.getInt(1);}
         long span=times[times.length-1]-times[0];if(span<=0)return;
+        JSONArray events=r.optJSONArray("phases");
+        final int[] pick={-1,-1};
+        TextView selection=label(tr("Tap the start and end of an interval.","Tippe Anfang und Ende eines Zeitraums an."),15);
         View plot=new View(this){
+            @Override public boolean onTouchEvent(android.view.MotionEvent e){
+                if(e.getAction()==android.view.MotionEvent.ACTION_UP){
+                    performClick();
+                    long target=times[0]+Math.round(span*(double)(e.getX()-dp(48))/Math.max(1,getWidth()-dp(56)));
+                    int at=Arrays.binarySearch(times,target);
+                    if(at<0){at=Math.min(times.length-1,-at-1);if(at>0&&Math.abs(times[at-1]-target)<Math.abs(times[at]-target))at--;}
+                    if(pick[0]<0||pick[1]>=0){pick[0]=at;pick[1]=-1;
+                        selection.setText(tr("Start: ","Start: ")+stamp(r,times[at])+" · "+values[at]+" %"+tr(" — now tap the end."," – tippe jetzt auf das Ende."));
+                    }else{
+                        pick[1]=at;int a=Math.min(at,pick[0]),b=Math.max(at,pick[0]);int difference=values[b]-values[a];
+                        selection.setText(stamp(r,times[a])+" → "+stamp(r,times[b])+" · "+durationText((times[b]-times[a])/3600000.)+"\n"+values[a]+" % → "+values[b]+" % ("+(difference>0?"+":"")+difference+tr(" percentage points)"," Prozentpunkte)"));
+                    }
+                    invalidate();
+                }
+                return true;
+            }
+            @Override public boolean performClick(){super.performClick();return true;}
             final android.graphics.Paint pen=new android.graphics.Paint(1);
             protected void onDraw(android.graphics.Canvas c){
-                float top=dp(12),height=getHeight()-2*top,left=dp(48),width=getWidth()-left-dp(8);
+                float top=dp(12),height=getHeight()-dp(83),left=dp(48),width=getWidth()-left-dp(8);
                 pen.setTextSize(dp(12));pen.setStrokeWidth(dp(1));
                 for(int v=0;v<=100;v+=50){float y=top+height*(1-v/100f);pen.setColor(ink);c.drawText(v+" %",0,y+dp(4),pen);pen.setAlpha(55);c.drawLine(left,y,left+width,y,pen);}
                 pen.setColor(accent);pen.setStrokeWidth(dp(2));
                 float x=left,y=top+height*(1-values[0]/100f);
                 for(int i=1;i<times.length;i++){float nx=left+width*((times[i]-times[0])/(float)span),ny=top+height*(1-values[i]/100f);c.drawLine(x,y,nx,ny,pen);x=nx;y=ny;}
+                for(int track=1;track<=2;track++){
+                    float yBand=top+height+dp(track==1?22:47);
+                    pen.setColor(ink);pen.setTextSize(dp(10));c.drawText(track==1?tr("Screen","Display"):tr("Power","Strom"),0,yBand+dp(4),pen);
+                    pen.setColor(dark?0xff707070:0xff989898);c.drawLine(left,yBand,left+width,yBand,pen);
+                    if(events!=null)for(int j=0;j<events.length();j++){
+                        JSONArray row=events.optJSONArray(j);int state=row.optInt(track,-1);if(state<0)continue;
+                        float x1=left+width*((row.optLong(0)-times[0])/(float)span);
+                        float x2=j+1<events.length()?left+width*((events.optJSONArray(j+1).optLong(0)-times[0])/(float)span):left+width;
+                        pen.setColor(state==1?accent:(dark?0xff526361:0xffcbd6d3));c.drawRect(x1,yBand-dp(5),x2,yBand+dp(5),pen);
+                    }
+                }
+                for(int index:pick)if(index>=0){
+                    float marker=left+width*((times[index]-times[0])/(float)span);pen.setColor(ink);c.drawLine(marker,top,marker,getHeight()-dp(12),pen);
+                }
             }
         };
-        page.addView(plot,-1,dp(145));
+        page.addView(plot,-1,dp(218));
+        label((r.optString("origin").isEmpty()?tr("Time since history began","Zeit seit Beginn des Verlaufs"):tr("Report time","Berichtszeit"))+": "+stamp(r,times[0])+" → "+stamp(r,times[times.length-1]),14);
+        label(events==null||events.length()==0?tr("No display or power events saved. For older imports, reopen the original report.","Keine Display- oder Stromereignisse gespeichert. Bei älteren Importen öffne den Originalbericht erneut."):tr("Colored bar: screen on / power connected. Pale bar: off / disconnected. Thin line: unknown.","Farbiger Balken: Display an / Strom angeschlossen. Blasser Balken: aus / getrennt. Dünne Linie: unbekannt."),14);
         label(values[0]+" % → "+values[values.length-1]+" % · "+durationText(span/3600000.),15);
+    }
+    String stamp(JSONObject r,long ms){
+        if(!r.optString("origin").isEmpty())try{
+            java.time.format.DateTimeFormatter input=java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm-ss");
+            return java.time.LocalDateTime.parse(r.optString("origin"),input).plusSeconds(ms/1000).format(java.time.format.DateTimeFormatter.ofPattern(german?"dd.MM. HH:mm:ss":"MMM d HH:mm:ss",german?Locale.GERMANY:Locale.ENGLISH));
+        }catch(java.time.DateTimeException ignored){}
+        long s=ms/1000;return String.format(Locale.ROOT,"%d:%02d:%02d",s/3600,(s/60)%60,s%60);}
+    void exportCsv(Uri uri,JSONObject report){
+        if(report==null)return;
+        new Thread(()->{
+            try(OutputStream stream=getContentResolver().openOutputStream(uri,"wt")){
+                if(stream==null)throw new IOException();
+                try(Writer w=new OutputStreamWriter(stream,"UTF-8")){
+                    w.write("\ufeffelapsed_ms,battery_percent,screen_on,power_connected,battery_hours,screen_hours,awake_hours,estimated_mAh\r\n");
+                    w.write(",,,,");
+                    String[] metrics={"hours","screen","awake","drain"};
+                    for(int i=0;i<metrics.length;i++){if(i>0)w.write(",");double n=report.optDouble(metrics[i],-1);if(n>=0)w.write(Double.toString(n));}w.write("\r\n");
+                    TreeMap<Long,Integer> readings=new TreeMap<>();TreeMap<Long,JSONArray> states=new TreeMap<>();
+                    JSONArray points=report.optJSONArray("levels"),phases=report.optJSONArray("phases");
+                    if(points!=null)for(int i=0;i<points.length();i++){JSONArray a=points.getJSONArray(i);readings.put(a.getLong(0),a.getInt(1));}
+                    if(phases!=null)for(int i=0;i<phases.length();i++){JSONArray a=phases.getJSONArray(i);states.put(a.getLong(0),a);}
+                    TreeSet<Long> times=new TreeSet<>(readings.keySet());times.addAll(states.keySet());
+                    for(long time:times){
+                        Map.Entry<Long,JSONArray> entry=states.floorEntry(time);
+                        w.write(time+","+ (readings.containsKey(time)?readings.get(time):""));
+                        for(int k=1;k<=2;k++){int state=entry==null?-1:entry.getValue().optInt(k,-1);w.write(","+(state<0?"":Integer.toString(state)));}
+                        w.write(",,,,\r\n");
+                    }
+                }
+                runOnUiThread(()->Toast.makeText(this,tr("CSV saved","CSV gespeichert"),Toast.LENGTH_SHORT).show());
+            }catch(Exception e){runOnUiThread(()->Toast.makeText(this,tr("CSV export failed","CSV-Export fehlgeschlagen"),Toast.LENGTH_LONG).show());}
+        }).start();
     }
     String summary(JSONObject r){
         StringBuilder text=new StringBuilder("TTN AkkuCheck");
@@ -321,7 +393,7 @@ public class Main extends Activity {
         }finally{if(!done)resolver.delete(dest,null,null);}
     }
     protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);if(request!=1||result!=RESULT_OK||data==null||data.getData()==null||busy)return;
+        super.onActivityResult(request,result,data);if(request==2){if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportCsv(data.getData(),history.optJSONObject(selected));return;}if(request!=1||result!=RESULT_OK||data==null||data.getData()==null||busy)return;
         startImport(data.getData(),false);
     }
     void startImport(Uri uri,boolean shared){
@@ -346,7 +418,7 @@ public class Main extends Activity {
             Report report;
             if(zip)report=Report.readArchive(file,false,new long[]{2*Report.FILE_LIMIT});
             else try(Reader in=new InputStreamReader(new FileInputStream(file),"UTF-8")){report=Report.read(in);}
-            JSONObject r=new JSONObject();r.put("name",name);r.put("date",new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.GERMANY).format(new Date()));JSONArray levels=new JSONArray();for(long[] pair:report.levels)levels.put(new JSONArray().put(pair[0]).put(pair[1]));r.put("levels",levels);r.put("awake",report.awake);r.put("screenCount",report.screenCount);r.put("measured",report.measured);r.put("level",report.level);r.put("hours",report.hours);r.put("screen",report.screen);r.put("drain",report.drain);
+            JSONObject r=new JSONObject();r.put("name",name);r.put("date",new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.GERMANY).format(new Date()));JSONArray levels=new JSONArray();for(long[] pair:report.levels)levels.put(new JSONArray().put(pair[0]).put(pair[1]));r.put("levels",levels);r.put("origin",report.origin);JSONArray phases=new JSONArray();for(long[] phase:report.phases)phases.put(new JSONArray().put(phase[0]).put(phase[1]).put(phase[2]));r.put("phases",phases);r.put("awake",report.awake);r.put("screenCount",report.screenCount);r.put("measured",report.measured);r.put("level",report.level);r.put("hours",report.hours);r.put("screen",report.screen);r.put("drain",report.drain);
             r.put("components",new JSONObject(report.components));r.put("users",new JSONObject(report.users));r.put("wakes",new JSONObject(report.wakes));r.put("names",new JSONObject(report.names));return r;
         }finally{file.delete();}
     }

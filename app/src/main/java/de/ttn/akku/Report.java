@@ -94,7 +94,12 @@ public class Report {
     final List<long[]> levels=new ArrayList<>();
     static final Pattern SAMPLE=Pattern.compile("^([+]?[0-9dhms.]+)\\s+\\(\\d+\\)\\s+(\\d{1,3})(?:\\s|$)");
     static final Pattern OFFSET=Pattern.compile("(\\d+)(ms|d|h|m|s)");
-    void sample(String time,int level){
+    final List<long[]> phases=new ArrayList<>();
+    int display=-1,plug=-1;
+    String origin="";
+    static final Pattern ORIGIN=Pattern.compile("^0 \\(\\d+\\) RESET:TIME: (\\d{4}-\\d{2}-\\d{2}-\\d{2}-\\d{2}-\\d{2})$");
+    static final Pattern STATE=Pattern.compile("(?:^|\\s)([+-]screen|[+-]plugged|plug=(?:none|ac|usb|wireless|dock))(?!\\S)");
+    void sample(String time,int level,String line){
         if(level>100)return;
         long ms=0; int end=0;
         String t=time.startsWith("+")?time.substring(1):time;
@@ -108,10 +113,23 @@ public class Report {
             }
             if(end!=t.length())return;
         }
+        if(!levels.isEmpty()&&ms<levels.get(levels.size()-1)[0])return;
+        int previousDisplay=display,previousPlug=plug;
+        Matcher state=STATE.matcher(line);
+        while(state.find()){
+            String value=state.group(1);
+            if(value.endsWith("screen"))display=value.startsWith("+")?1:0;
+            else plug=value.equals("-plugged")||value.equals("plug=none")?0:1;
+        }
+        if(display!=previousDisplay||plug!=previousPlug){
+            if(phases.size()<4096){
+                if(!phases.isEmpty()&&phases.get(phases.size()-1)[0]==ms)phases.remove(phases.size()-1);
+                phases.add(new long[]{ms,display,plug});
+            }else if(phases.size()==4096)phases.add(new long[]{ms,-1,-1});
+        }
         if(!levels.isEmpty()){
             long[] last=levels.get(levels.size()-1);
-            if(ms<last[0])levels.clear();
-            else if(ms==last[0]){last[1]=level;return;}
+            if(ms==last[0]){last[1]=level;return;}
             else if(levels.size()>1&&last[1]==level&&levels.get(levels.size()-2)[1]==level){last[0]=ms;return;}
         }
         if(levels.size()>=1024)for(int i=levels.size()-2;i>0;i-=2)levels.remove(i);
@@ -125,11 +143,13 @@ public class Report {
         while((line=in.readLine())!=null){
             if(line.length()>12000)continue;
             String s=line.trim();Matcher m;
-            if(s.startsWith("Battery History (")||s.equals("Battery History:")){historySection=true;r.levels.clear();continue;}
+            if(s.startsWith("Battery History (")||s.equals("Battery History:")){historySection=true;r.levels.clear();r.phases.clear();r.display=r.plug=-1;r.origin="";continue;}
             if(historySection){
                 if(s.isEmpty()||s.startsWith("Statistics since")||s.startsWith("DUMP OF SERVICE")||s.startsWith("Per-PID"))historySection=false;
+                else if((m=ORIGIN.matcher(s)).matches())r.origin=m.group(1);
+                else if(s.contains(" TIME: ")||s.contains(" RESET:TIME: "))r.origin="";
                 else if((m=SAMPLE.matcher(s)).find()&&m.group(1).length()<32){
-                    try{r.sample(m.group(1),Integer.parseInt(m.group(2)));}catch(NumberFormatException ignored){}
+                    try{r.sample(m.group(1),Integer.parseInt(m.group(2)),s);}catch(NumberFormatException ignored){}
                 }
             }
             if(r.measured<0&&(m=SNAPSHOT.matcher(s)).find()){

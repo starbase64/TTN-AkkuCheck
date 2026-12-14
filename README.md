@@ -1,6 +1,6 @@
 # TTN AkkuCheck
 
-[Download the signed Android APK · Version 1.7](https://github.com/starbase64/TTN-AkkuCheck/raw/refs/heads/main/downloads/TTN-AkkuCheck-1.7.apk)
+[Download the signed Android APK · Version 1.8](https://github.com/starbase64/TTN-AkkuCheck/raw/refs/heads/main/downloads/TTN-AkkuCheck-1.8.apk)
 
 ## Deutsch
 
@@ -39,3 +39,9 @@ View usage charts and a charge-level trend when the report includes history. Ope
 Der Import erkennt referenzierte Hauptdateien und eine zusätzliche ZIP-Ebene in Herstellerarchiven. Bei ausgeschalteten Entwickleroptionen zeigt die App eine Anleitung für das Gerät.
 
 The importer follows main-entry pointers and supports one nested ZIP layer. When Developer options are disabled, the app explains how to enable them on the device.
+
+## Version 1.8
+
+Display- und Stromphasen unter der Akkukurve, Intervallauswahl per Antippen zweier Messpunkte und CSV-Export. Für Ereignisse in älteren Auswertungen den Originalbericht erneut importieren.
+
+View screen and external power states along the battery timeline. Tap two points to compare them or export the whole report to CSV. State columns use 1 (on/connected), 0 (off/disconnected), and blank (unknown). Times in the CSV are milliseconds since the start of recorded history.
