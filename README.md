@@ -1,6 +1,6 @@
 # TTN AkkuCheck
 
-[Download the signed Android APK · Version 1.8](https://github.com/starbase64/TTN-AkkuCheck/raw/refs/heads/main/downloads/TTN-AkkuCheck-1.8.apk)
+[Download the signed Android APK · Version 1.9](https://github.com/starbase64/TTN-AkkuCheck/raw/refs/heads/main/downloads/TTN-AkkuCheck-1.9.apk)
 
 ## Deutsch
 
@@ -45,3 +45,9 @@ The importer follows main-entry pointers and supports one nested ZIP layer. When
 Display- und Stromphasen unter der Akkukurve, Intervallauswahl per Antippen zweier Messpunkte und CSV-Export. Für Ereignisse in älteren Auswertungen den Originalbericht erneut importieren.
 
 View screen and external power states along the battery timeline. Tap two points to compare them or export the whole report to CSV. State columns use 1 (on/connected), 0 (off/disconnected), and blank (unknown). Times in the CSV are milliseconds since the start of recorded history.
+
+## Version 1.9
+
+Die Akkukurve erscheint direkt oben. Fehlen Zeitreihendaten, lässt sich die Intervallauswahl mit einer gekennzeichneten Beispielkurve ausprobieren.
+
+The battery timeline is shown at the top. An optional simulated example demonstrates interval selection when a report has no usable history.

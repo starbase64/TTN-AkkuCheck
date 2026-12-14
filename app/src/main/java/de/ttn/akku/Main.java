@@ -110,6 +110,7 @@ public class Main extends Activity {
         ScrollView scroll=new ScrollView(this);page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(20),dp(16),dp(20),dp(28));
         scroll.setBackgroundColor(background);root=page;scroll.addView(root);getWindow().setStatusBarColor(dark?background:0xff006861);setContentView(scroll);
         label("TTN AkkuCheck",30).setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        timelineCard(history.optJSONObject(selected));
         card(tr("Your phone right now","Jetzt auf deinem Handy"));live=label("",16);updateLive();
         card(tr("Analyze a report","Bericht auswerten"));button(busy?tr("Analyzing report …","Bericht wird ausgewertet …"):tr("Open bug report","Fehlerbericht öffnen"),()->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
@@ -221,13 +222,38 @@ public class Main extends Activity {
             label(tr("Largest device consumers (mAh)","Größte Verbraucher nach Gerätefunktion (mAh)"),17);
             for(String id:ids.subList(0,Math.min(5,ids.size())))bar(componentName(id)+" · "+fmt(parts.optDouble(id))+" mAh",parts.optDouble(id),parts.optDouble(ids.get(0)));
         }
-        label(tr("Charge level over time","Akkustand im Verlauf"),17);
+
         button(tr("Export report as CSV","Bericht als CSV exportieren"),()->{
             Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv").putExtra(Intent.EXTRA_TITLE,"AkkuCheck.csv");
             startActivityForResult(create,2);
         });
-        JSONArray points=r.optJSONArray("levels");
-        if(points==null||points.length()<2){label(tr("No recorded series of charge levels in this analysis.","Diese Auswertung enthält keine Messreihe zum Akkustand."),15);return;}
+    }
+    void timelineCard(JSONObject report){
+        card(tr("Battery level · select interval","Akkukurve · Zeitraum auswählen"));
+        JSONArray points=report==null?null:report.optJSONArray("levels");
+        if(points!=null&&points.length()>=2){
+            try{
+                if(points.getJSONArray(points.length()-1).getLong(0)>points.getJSONArray(0).getLong(0)){
+                    timeline(report,points);return;
+                }
+            }catch(JSONException ignored){}
+        }
+        label(report==null?tr("Open a bug report to view your battery timeline.","Öffne einen Fehlerbericht, um deinen Akkuverlauf zu sehen."):
+            tr("This analysis has fewer than two usable readings at different times. Open the original Android bug report ZIP. Usage totals alone cannot show when the level changed.","Diese Auswertung enthält weniger als zwei nutzbare Akkustände zu unterschiedlichen Zeiten. Öffne die ursprüngliche Android-Fehlerbericht-ZIP. Aus Summenwerten allein lässt sich der zeitliche Verlauf nicht ablesen."),15);
+        LinearLayout host=page;
+        Button demo=new Button(this);demo.setAllCaps(false);demo.setText(tr("Try an example curve","Beispielkurve ausprobieren"));host.addView(demo);
+        demo.setOnClickListener(v->{
+            LinearLayout previous=page;page=host;
+            try{
+                JSONObject example=new JSONObject();
+                example.put("phases",new JSONArray("[[0,0,0],[3600000,1,0],[7200000,0,0],[10800000,0,1]]"));
+                demo.setVisibility(View.GONE);
+                label(tr("Example · simulated readings","Beispiel · simulierte Messwerte"),17);
+                timeline(example,new JSONArray("[[0,82],[3600000,80],[7200000,73],[10800000,72],[14400000,88]]"));
+            }catch(JSONException e){throw new IllegalStateException(e);}finally{page=previous;}
+        });
+    }
+    void timeline(JSONObject r,JSONArray points)throws JSONException{
         final long[] times=new long[points.length()];final int[] values=new int[times.length];
         for(int i=0;i<times.length;i++){JSONArray pair=points.getJSONArray(i);times[i]=pair.getLong(0);values[i]=pair.getInt(1);}
         long span=times[times.length-1]-times[0];if(span<=0)return;
