@@ -1,6 +1,6 @@
 # TTN AkkuCheck
 
-[Download the signed Android APK · Version 1.6](https://github.com/starbase64/TTN-AkkuCheck/raw/refs/heads/main/downloads/TTN-AkkuCheck-1.6.apk)
+[Download the signed Android APK · Version 1.7](https://github.com/starbase64/TTN-AkkuCheck/raw/refs/heads/main/downloads/TTN-AkkuCheck-1.7.apk)
 
 ## Deutsch
 
@@ -33,3 +33,9 @@ View awake time, sleep time and screen activations when recorded, compare charge
 Zeitanteile, Verbrauchsrangliste und Akkukurve bei vorhandenen Verlaufsdaten. Die Entwickleroptionen lassen sich direkt aus der App öffnen.
 
 View usage charts and a charge-level trend when the report includes history. Open Developer options from the app to take a bug report.
+
+## Version 1.7
+
+Der Import erkennt referenzierte Hauptdateien und eine zusätzliche ZIP-Ebene in Herstellerarchiven. Bei ausgeschalteten Entwickleroptionen zeigt die App eine Anleitung für das Gerät.
+
+The importer follows main-entry pointers and supports one nested ZIP layer. When Developer options are disabled, the app explains how to enable them on the device.

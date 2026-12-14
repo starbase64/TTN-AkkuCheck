@@ -35,24 +35,60 @@ public class Report {
         if(old==null)names.put(id,pkg);
         else if(!Arrays.asList(old.split(", ")).contains(pkg)&&old.length()<250)names.put(id,old+", "+pkg);
     }
-    static java.util.zip.ZipEntry findEntry(java.util.zip.ZipFile zip){
-        java.util.zip.ZipEntry best=null;
-        int rank=0;
+    static final long FILE_LIMIT=400L*1024*1024;
+    static List<java.util.zip.ZipEntry> candidates(java.util.zip.ZipFile zip)throws IOException{
+        java.util.zip.ZipEntry pointer=zip.getEntry("main_entry.txt");
+        if(pointer==null)pointer=zip.getEntry("main-entry.txt");
+        String target="";
+        if(pointer!=null&&pointer.getSize()>0&&pointer.getSize()<=1024){
+            try(DataInputStream in=new DataInputStream(zip.getInputStream(pointer))){
+                byte[] bytes=new byte[(int)pointer.getSize()];in.readFully(bytes);
+                target=new String(bytes,"UTF-8").trim();
+            }
+        }
+        final String preferred=target;
+        List<java.util.zip.ZipEntry> files=new ArrayList<>();
         Enumeration<? extends java.util.zip.ZipEntry> entries=zip.entries();
         while(entries.hasMoreElements()){
-            java.util.zip.ZipEntry entry=entries.nextElement();
-            if(entry.isDirectory()||entry.getSize()==0)continue;
-            String path=entry.getName().toLowerCase(Locale.ROOT);
-            String base=path.substring(path.lastIndexOf('/')+1);
-            int score;
-            if(base.startsWith("bugreport")&&base.endsWith(".txt"))score=4;
-            else if(base.equals("dumpstate.txt"))score=3;
-            else if(base.contains("batterystats")&&base.endsWith(".txt"))score=1;
-            else continue;
-            if(!path.contains("/"))score+=2;
-            if(score>rank){rank=score;best=entry;}
+            java.util.zip.ZipEntry e=entries.nextElement();
+            if(!e.isDirectory()&&e.getSize()>0&&priority(e,preferred)>0)files.add(e);
         }
-        return best;
+        files.sort((a,b)->Integer.compare(priority(b,preferred),priority(a,preferred)));
+        return files;
+    }
+    static int priority(java.util.zip.ZipEntry entry,String preferred){
+        String path=entry.getName().toLowerCase(Locale.ROOT);
+        String base=path.substring(path.lastIndexOf('/')+1);
+        if(base.endsWith(".txt")&&entry.getName().equals(preferred))return 10;
+        if(base.contains("dumpstate_log"))return 0;
+        if((base.startsWith("bugreport")&&base.endsWith(".txt"))||base.equals("dumpstate.txt"))return 6;
+        if(base.contains("batterystats")&&base.endsWith(".txt"))return 4;
+        if(base.endsWith(".zip"))return base.contains("bugreport")?3:1;
+        return 0;
+    }
+    static java.util.zip.ZipEntry findEntry(java.util.zip.ZipFile zip)throws IOException{
+        List<java.util.zip.ZipEntry> list=candidates(zip);return list.isEmpty()?null:list.get(0);
+    }
+    static Report readArchive(File file,boolean inner,long[] remaining)throws IOException{
+        try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(file)){
+            for(java.util.zip.ZipEntry entry:candidates(zip)){
+                boolean nested=entry.getName().toLowerCase(Locale.ROOT).endsWith(".zip");
+                if((nested&&inner)||entry.getSize()>FILE_LIMIT||entry.getSize()>remaining[0])continue;
+                remaining[0]-=entry.getSize();
+                try(InputStream input=zip.getInputStream(entry)){
+                    if(!nested)return read(new InputStreamReader(input,"UTF-8"));
+                    File tmp=File.createTempFile("nested",".zip",file.getParentFile());
+                    try{
+                        try(OutputStream out=new FileOutputStream(tmp)){
+                            byte[] buf=new byte[65536];int n;long written=0;
+                            while((n=input.read(buf))!=-1){written+=n;if(written>entry.getSize())throw new java.util.zip.ZipException();out.write(buf,0,n);}
+                        }
+                        return readArchive(tmp,true,remaining);
+                    }finally{tmp.delete();}
+                }catch(MissingStats|java.util.zip.ZipException ignored){/* Try the next candidate. */}
+            }
+        }
+        throw new MissingStats();
     }
     // History timestamps are offsets from the start of this history section.
     final List<long[]> levels=new ArrayList<>();

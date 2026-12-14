@@ -85,6 +85,27 @@ public class Main extends Activity {
         String[] states={"normal",tr("slightly elevated","leicht erhöht"),tr("moderately elevated","mäßig erhöht"),tr("high","stark erhöht"),tr("critical","kritisch"),tr("emergency","Notfall"),tr("shutdown","Abschaltung")};
         live.setText(tr("Charge level: ","Ladestand: ")+(level>=0&&scale>0?Math.round(level*100f/scale)+" %":"–")+tr("\nBattery temperature: ","\nAkkutemperatur: ")+(temp==Integer.MIN_VALUE?"–":fmt(temp/10.)+" °C")+tr("\nDevice thermal status: ","\nWärmebelastung des Geräts: ")+(status>=0&&status<states.length?states[status]:tr("unknown","unbekannt")));
     }
+    void openDeveloperOptions(){
+        int enabled=-1;
+        try{enabled=Settings.Global.getInt(getContentResolver(),Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,-1);}
+        catch(SecurityException ignored){}
+        if(enabled!=0){
+            try{startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));return;}
+            catch(ActivityNotFoundException|SecurityException ignored){}
+        }
+        String maker=(Build.MANUFACTURER+" "+Build.BRAND).toLowerCase(Locale.ROOT);
+        String path;
+        if(maker.contains("samsung"))path=tr("Settings → About phone → Software information → Build number","Einstellungen → Telefoninfo → Softwareinformationen → Buildnummer");
+        else if(maker.contains("xiaomi")||maker.contains("redmi")||maker.contains("poco"))path=tr("Settings → About phone → OS version or MIUI version (sometimes under Detailed info and specs)","Einstellungen → Über das Telefon → OS-Version oder MIUI-Version (ggf. unter Detaillierte Informationen und Spezifikationen)");
+        else path=tr("Settings → About phone → Build number. On some devices, look under Software information.","Einstellungen → Über das Telefon → Buildnummer. Bei manchen Geräten steht sie unter Softwareinformationen.");
+        String instructions=path+tr("\n\nTap the version entry seven times, then enter your device PIN if Android asks. Return to AkkuCheck and tap Open Developer options again.","\n\nTippe siebenmal auf diesen Eintrag. Falls Android danach fragt, bestätige mit deiner Geräte-PIN. Kehre zu AkkuCheck zurück und tippe erneut auf „Entwickleroptionen öffnen“.");
+        new AlertDialog.Builder(this).setTitle(tr("Enable Developer options","Entwickleroptionen aktivieren")).setMessage(instructions)
+            .setNegativeButton(tr("Close","Schließen"),null)
+            .setPositiveButton(tr("About phone","Telefoninfo öffnen"),(dialog,which)->{
+                try{startActivity(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS));}
+                catch(ActivityNotFoundException|SecurityException e){Toast.makeText(this,path,Toast.LENGTH_LONG).show();}
+            }).show();
+    }
     void draw(){
         ScrollView scroll=new ScrollView(this);page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(20),dp(16),dp(20),dp(28));
         scroll.setBackgroundColor(background);root=page;scroll.addView(root);getWindow().setStatusBarColor(dark?background:0xff006861);setContentView(scroll);
@@ -94,10 +115,7 @@ public class Main extends Activity {
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
             startActivityForResult(i,1);
         });
-        button(tr("Open Developer options","Entwickleroptionen öffnen"),()->{
-            try{startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));}
-            catch(ActivityNotFoundException|SecurityException e){Toast.makeText(this,tr("Open Developer options in Android Settings.","Öffne die Entwickleroptionen in den Android-Einstellungen."),Toast.LENGTH_LONG).show();}
-        });
+        button(tr("Open Developer options","Entwickleroptionen öffnen"),this::openDeveloperOptions);
         label(tr("Select Take bug report there, then share the finished report with AkkuCheck.","Wähle dort „Fehlerbericht erstellen“ und teile den fertigen Bericht mit AkkuCheck."),15);
         if(history.length()==0){
             title(tr("Your first report","Erste Auswertung"));label(tr("Open an Android bug report ZIP or a batterystats text file. Analysis runs on your phone.","Öffne einen Android-Fehlerbericht als ZIP oder einen batterystats-Text. Die Analyse läuft auf deinem Handy."),16);
@@ -326,11 +344,8 @@ public class Main extends Activity {
             boolean zip;try(InputStream in=new FileInputStream(file)){zip=in.read()=='P'&&in.read()=='K';}
             if(shared)saveDownload(file,name,zip);
             Report report;
-            if(zip){try(ZipFile z=new ZipFile(file)){ZipEntry best=Report.findEntry(z);
-                if(best==null)throw new IOException(tr("No bug report text found in this ZIP.","Kein Fehlerbericht-Text im ZIP gefunden."));
-                if(best.getSize()>400L*1024*1024)throw new IOException(tr("Report exceeds 400 MiB.","Bericht größer als 400 MiB."));
-                try(InputStream in=z.getInputStream(best)){report=Report.read(new InputStreamReader(in,"UTF-8"));}
-            }}else try(Reader in=new InputStreamReader(new FileInputStream(file),"UTF-8")){report=Report.read(in);}
+            if(zip)report=Report.readArchive(file,false,new long[]{2*Report.FILE_LIMIT});
+            else try(Reader in=new InputStreamReader(new FileInputStream(file),"UTF-8")){report=Report.read(in);}
             JSONObject r=new JSONObject();r.put("name",name);r.put("date",new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.GERMANY).format(new Date()));JSONArray levels=new JSONArray();for(long[] pair:report.levels)levels.put(new JSONArray().put(pair[0]).put(pair[1]));r.put("levels",levels);r.put("awake",report.awake);r.put("screenCount",report.screenCount);r.put("measured",report.measured);r.put("level",report.level);r.put("hours",report.hours);r.put("screen",report.screen);r.put("drain",report.drain);
             r.put("components",new JSONObject(report.components));r.put("users",new JSONObject(report.users));r.put("wakes",new JSONObject(report.wakes));r.put("names",new JSONObject(report.names));return r;
         }finally{file.delete();}
