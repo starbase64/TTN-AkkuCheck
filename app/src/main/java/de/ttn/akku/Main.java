@@ -94,6 +94,11 @@ public class Main extends Activity {
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
             startActivityForResult(i,1);
         });
+        button(tr("Open Developer options","Entwickleroptionen öffnen"),()->{
+            try{startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));}
+            catch(ActivityNotFoundException|SecurityException e){Toast.makeText(this,tr("Open Developer options in Android Settings.","Öffne die Entwickleroptionen in den Android-Einstellungen."),Toast.LENGTH_LONG).show();}
+        });
+        label(tr("Select Take bug report there, then share the finished report with AkkuCheck.","Wähle dort „Fehlerbericht erstellen“ und teile den fertigen Bericht mit AkkuCheck."),15);
         if(history.length()==0){
             title(tr("Your first report","Erste Auswertung"));label(tr("Open an Android bug report ZIP or a batterystats text file. Analysis runs on your phone.","Öffne einen Android-Fehlerbericht als ZIP oder einen batterystats-Text. Die Analyse läuft auf deinem Handy."),16);
             label(tr("In Developer options, select “Take bug report”. When the notification appears, share the report with TTN AkkuCheck.","Einen Bericht erstellst du in den Entwickleroptionen unter „Fehlerbericht erstellen“. Warte auf die Benachrichtigung und wähle beim Teilen TTN AkkuCheck."),15);return;
@@ -127,6 +132,7 @@ public class Main extends Activity {
             if(top!=null)label(tr("Among apps and services, the largest consumer was ","Bei den Apps und Diensten liegt ")+appName(r.getJSONObject("names").optString(top))+tr(" ("," vorne (")+Math.round(usage.optDouble(top))+" mAh).",16);
             if(component==null&&top==null)label(tr("This report does not identify what used the battery.","Dieser Bericht schlüsselt den Verbrauch nicht nach Verursachern auf."),16);
             else label(tr("Apps use device features such as the processor and display, so their figures can overlap. High usage can be normal for an app you used often.","Apps nutzen Gerätefunktionen wie Prozessor und Display. Ihre Werte können sich deshalb überschneiden. Ein hoher Wert kann bei häufiger Nutzung normal sein."),15);
+            graphs(r);
             card(tr("Breakdown","Einzelwerte"));
             LinearLayout panel=page;
             Button toggle=new Button(this);toggle.setText(tr("Show technical details","Technische Details anzeigen"));toggle.setAllCaps(false);panel.addView(toggle);
@@ -170,6 +176,52 @@ public class Main extends Activity {
             JSONObject a=history.optJSONObject(id),b=history.optJSONObject(selected);
             new AlertDialog.Builder(this).setTitle(tr("Battery usage comparison","Verbrauch im Vergleich")).setMessage(night(a,b)+"\n\n"+tr("Reference report · ","Vergleichsbericht · ")+reportDate(a)+"\n"+metric(a)+tr("\n\nSelected report · ","\n\nAusgewählter Bericht · ")+reportDate(b)+"\n"+metric(b)+tr("\n\nFor a meaningful comparison, choose separate periods with similar phone usage.","\n\nVergleiche möglichst ähnliche Nutzung und getrennte Messzeiträume.")).setPositiveButton(tr("Close","Schließen"),null).show();
         }).show();
+    }
+    void bar(String caption,double value,double maximum){
+        if(value<0||maximum<=0||value>maximum)return;
+        label(caption,15);
+        ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);bar.setProgress((int)Math.round(1000*value/maximum));
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+        bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        page.addView(bar,-1,dp(9));
+    }
+    void graphs(JSONObject r) throws JSONException{
+        card(tr("Battery charts","Akku-Diagramme"));
+        double total=r.optDouble("hours",-1),awake=r.optDouble("awake",-1),screen=r.optDouble("screen",-1);
+        if(total>0){
+            label(tr("Time as a share of the battery period","Zeitanteile am gesamten Akkubetrieb"),17);
+            bar(tr("Screen on · ","Display an · ")+durationText(screen),screen,total);
+            if(awake>=0&&awake<=total){
+                bar(tr("System awake · ","System wach · ")+durationText(awake),awake,total);
+                bar(tr("System asleep · ","Systemschlaf · ")+durationText(total-awake),total-awake,total);
+            }
+        }
+        JSONObject parts=r.getJSONObject("components");List<String> ids=new ArrayList<>();
+        parts.keys().forEachRemaining(ids::add);ids.sort((a,b)->Double.compare(parts.optDouble(b),parts.optDouble(a)));
+        if(!ids.isEmpty()&&parts.optDouble(ids.get(0))>0){
+            label(tr("Largest device consumers (mAh)","Größte Verbraucher nach Gerätefunktion (mAh)"),17);
+            for(String id:ids.subList(0,Math.min(5,ids.size())))bar(componentName(id)+" · "+fmt(parts.optDouble(id))+" mAh",parts.optDouble(id),parts.optDouble(ids.get(0)));
+        }
+        label(tr("Charge level over time","Akkustand im Verlauf"),17);
+        JSONArray points=r.optJSONArray("levels");
+        if(points==null||points.length()<2){label(tr("No recorded series of charge levels in this analysis.","Diese Auswertung enthält keine Messreihe zum Akkustand."),15);return;}
+        final long[] times=new long[points.length()];final int[] values=new int[times.length];
+        for(int i=0;i<times.length;i++){JSONArray pair=points.getJSONArray(i);times[i]=pair.getLong(0);values[i]=pair.getInt(1);}
+        long span=times[times.length-1]-times[0];if(span<=0)return;
+        View plot=new View(this){
+            final android.graphics.Paint pen=new android.graphics.Paint(1);
+            protected void onDraw(android.graphics.Canvas c){
+                float top=dp(12),height=getHeight()-2*top,left=dp(48),width=getWidth()-left-dp(8);
+                pen.setTextSize(dp(12));pen.setStrokeWidth(dp(1));
+                for(int v=0;v<=100;v+=50){float y=top+height*(1-v/100f);pen.setColor(ink);c.drawText(v+" %",0,y+dp(4),pen);pen.setAlpha(55);c.drawLine(left,y,left+width,y,pen);}
+                pen.setColor(accent);pen.setStrokeWidth(dp(2));
+                float x=left,y=top+height*(1-values[0]/100f);
+                for(int i=1;i<times.length;i++){float nx=left+width*((times[i]-times[0])/(float)span),ny=top+height*(1-values[i]/100f);c.drawLine(x,y,nx,ny,pen);x=nx;y=ny;}
+            }
+        };
+        page.addView(plot,-1,dp(145));
+        label(values[0]+" % → "+values[values.length-1]+" % · "+durationText(span/3600000.),15);
     }
     String summary(JSONObject r){
         StringBuilder text=new StringBuilder("TTN AkkuCheck");
@@ -279,7 +331,7 @@ public class Main extends Activity {
                 if(best.getSize()>400L*1024*1024)throw new IOException(tr("Report exceeds 400 MiB.","Bericht größer als 400 MiB."));
                 try(InputStream in=z.getInputStream(best)){report=Report.read(new InputStreamReader(in,"UTF-8"));}
             }}else try(Reader in=new InputStreamReader(new FileInputStream(file),"UTF-8")){report=Report.read(in);}
-            JSONObject r=new JSONObject();r.put("name",name);r.put("date",new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.GERMANY).format(new Date()));r.put("awake",report.awake);r.put("screenCount",report.screenCount);r.put("measured",report.measured);r.put("level",report.level);r.put("hours",report.hours);r.put("screen",report.screen);r.put("drain",report.drain);
+            JSONObject r=new JSONObject();r.put("name",name);r.put("date",new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.GERMANY).format(new Date()));JSONArray levels=new JSONArray();for(long[] pair:report.levels)levels.put(new JSONArray().put(pair[0]).put(pair[1]));r.put("levels",levels);r.put("awake",report.awake);r.put("screenCount",report.screenCount);r.put("measured",report.measured);r.put("level",report.level);r.put("hours",report.hours);r.put("screen",report.screen);r.put("drain",report.drain);
             r.put("components",new JSONObject(report.components));r.put("users",new JSONObject(report.users));r.put("wakes",new JSONObject(report.wakes));r.put("names",new JSONObject(report.names));return r;
         }finally{file.delete();}
     }

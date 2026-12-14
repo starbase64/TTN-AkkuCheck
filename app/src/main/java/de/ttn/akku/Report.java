@@ -54,13 +54,48 @@ public class Report {
         }
         return best;
     }
+    // History timestamps are offsets from the start of this history section.
+    final List<long[]> levels=new ArrayList<>();
+    static final Pattern SAMPLE=Pattern.compile("^([+]?[0-9dhms.]+)\\s+\\(\\d+\\)\\s+(\\d{1,3})(?:\\s|$)");
+    static final Pattern OFFSET=Pattern.compile("(\\d+)(ms|d|h|m|s)");
+    void sample(String time,int level){
+        if(level>100)return;
+        long ms=0; int end=0;
+        String t=time.startsWith("+")?time.substring(1):time;
+        if(!t.equals("0")){
+            Matcher m=OFFSET.matcher(t);
+            while(m.find()){
+                if(m.start()!=end)return;
+                String u=m.group(2);
+                ms+=Long.parseLong(m.group(1))*(u.equals("d")?86400000L:u.equals("h")?3600000L:u.equals("m")?60000L:u.equals("s")?1000L:1L);
+                end=m.end();
+            }
+            if(end!=t.length())return;
+        }
+        if(!levels.isEmpty()){
+            long[] last=levels.get(levels.size()-1);
+            if(ms<last[0])levels.clear();
+            else if(ms==last[0]){last[1]=level;return;}
+            else if(levels.size()>1&&last[1]==level&&levels.get(levels.size()-2)[1]==level){last[0]=ms;return;}
+        }
+        if(levels.size()>=1024)for(int i=levels.size()-2;i>0;i-=2)levels.remove(i);
+        levels.add(new long[]{ms,level});
+    }
     public static Report read(Reader reader)throws IOException {
         Report r=new Report(); BufferedReader in=new BufferedReader(reader,65536);
         boolean global=true;boolean active=true, power=false, chosen=false;String owner=null,pkg=null,line;
+        boolean historySection=false;
         boolean batteryService=false,batteryState=false;int rawLevel=-1,scale=-1;
         while((line=in.readLine())!=null){
             if(line.length()>12000)continue;
             String s=line.trim();Matcher m;
+            if(s.startsWith("Battery History (")||s.equals("Battery History:")){historySection=true;r.levels.clear();continue;}
+            if(historySection){
+                if(s.isEmpty()||s.startsWith("Statistics since")||s.startsWith("DUMP OF SERVICE")||s.startsWith("Per-PID"))historySection=false;
+                else if((m=SAMPLE.matcher(s)).find()&&m.group(1).length()<32){
+                    try{r.sample(m.group(1),Integer.parseInt(m.group(2)));}catch(NumberFormatException ignored){}
+                }
+            }
             if(r.measured<0&&(m=SNAPSHOT.matcher(s)).find()){
                 try{r.measured=java.time.LocalDateTime.parse(m.group(1).replace(' ','T')).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();}catch(java.time.DateTimeException ignored){}
             }
