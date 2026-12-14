@@ -2,5 +2,5 @@ plugins { id 'com.android.application' }
 android {
  namespace 'de.ttn.akkucheck'
  compileSdk 35
- defaultConfig { applicationId 'de.ttn.akkucheck'; minSdk 29; targetSdk 34; versionCode 5; versionName '1.4' }
+ defaultConfig { applicationId 'de.ttn.akkucheck'; minSdk 29; targetSdk 34; versionCode 6; versionName '1.5' }
 }

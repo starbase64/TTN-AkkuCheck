@@ -107,6 +107,18 @@ public class Main extends Activity {
             label(tr("Screen-on time: ","Davon mit eingeschaltetem Display: ")+durationText(screen),16);
             if(h>0 && screen>=0 && screen<=h)label(tr("The screen was on for about ","In rund ")+Math.round(100*screen/h)+tr("% of that time."," % dieser Zeit war das Display eingeschaltet."),16);
             if(drain>=0)label(tr("Android estimates that your phone used ","Android schätzt den Verbrauch für diesen Zeitraum auf ")+Math.round(drain)+tr(" mAh during this period. This measures charge used. It cannot tell you how much charge your battery can hold when full."," mAh. Das ist die verbrauchte Ladung. Wie viel dein Akku voll geladen speichern kann, lässt sich daraus nicht ablesen."),16);
+            double awake=r.optDouble("awake",-1);
+            card(tr("Awake or asleep?","Wach oder im Systemschlaf?"));
+            if(awake>=0 && awake<=h){
+                label(tr("System awake: ","System wach: ")+durationText(awake),16);
+                label(tr("System asleep: ","Im Systemschlaf: ")+durationText(h-awake),16);
+                label(tr("The processor can stay awake with the screen off, for example to play music.","Auch bei ausgeschaltetem Display kann der Prozessor wach bleiben, zum Beispiel für die Musikwiedergabe."),15);
+            }else label(tr("Awake time is unavailable in this analysis. For older imports, try opening the original report again.","Diese Auswertung enthält keine Wachzeit. Bei älteren Importen kannst du den Originalbericht erneut öffnen."),15);
+            if(r.optInt("screenCount",-1)>=0)label(tr("Screen activations: ","Display eingeschaltet: ")+r.optInt("screenCount")+tr(" times"," Mal"),15);
+            button(tr("Share summary","Kurzfassung teilen"),()->{
+                Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT,summary(r));startActivity(Intent.createChooser(send,tr("Share summary","Kurzfassung teilen")));
+            });
             if(history.length()>1)button(tr("Compare two reports","Zwei Berichte vergleichen"),()->choose(true));
             card(tr("What used the battery?","Was hat Akku verbraucht?"));
             JSONObject usage=r.getJSONObject("users"), parts=r.getJSONObject("components");
@@ -156,8 +168,25 @@ public class Main extends Activity {
         new AlertDialog.Builder(this).setTitle(compare?tr("Choose a report to compare against","Referenzbericht wählen"):tr("Choose a report","Auswertung wählen")).setItems(labels.toArray(new String[0]),(d,n)->{
             int id=ids.get(n);if(!compare){selected=id;draw();return;}
             JSONObject a=history.optJSONObject(id),b=history.optJSONObject(selected);
-            new AlertDialog.Builder(this).setTitle(tr("Battery usage comparison","Verbrauch im Vergleich")).setMessage(tr("Reference report · ","Vergleichsbericht · ")+reportDate(a)+"\n"+metric(a)+tr("\n\nSelected report · ","\n\nAusgewählter Bericht · ")+reportDate(b)+"\n"+metric(b)+tr("\n\nFor a meaningful comparison, choose separate periods with similar phone usage.","\n\nVergleiche möglichst ähnliche Nutzung und getrennte Messzeiträume.")).setPositiveButton(tr("Close","Schließen"),null).show();
+            new AlertDialog.Builder(this).setTitle(tr("Battery usage comparison","Verbrauch im Vergleich")).setMessage(night(a,b)+"\n\n"+tr("Reference report · ","Vergleichsbericht · ")+reportDate(a)+"\n"+metric(a)+tr("\n\nSelected report · ","\n\nAusgewählter Bericht · ")+reportDate(b)+"\n"+metric(b)+tr("\n\nFor a meaningful comparison, choose separate periods with similar phone usage.","\n\nVergleiche möglichst ähnliche Nutzung und getrennte Messzeiträume.")).setPositiveButton(tr("Close","Schließen"),null).show();
         }).show();
+    }
+    String summary(JSONObject r){
+        StringBuilder text=new StringBuilder("TTN AkkuCheck");
+        double hours=r.optDouble("hours",-1),awake=r.optDouble("awake",-1);
+        text.append(tr("\nTime on battery: ","\nZeit ohne Ladegerät: ")).append(durationText(hours));
+        text.append(tr("\nScreen on: ","\nDisplay an: ")).append(durationText(r.optDouble("screen",-1)));
+        if(awake>=0&&awake<=hours)text.append(tr("\nSystem asleep: ","\nIm Systemschlaf: ")).append(durationText(hours-awake));
+        if(r.optDouble("drain",-1)>=0)text.append(tr("\nEstimated charge used: ","\nGeschätzter Verbrauch: ")).append(Math.round(r.optDouble("drain"))).append(" mAh");
+        return text.toString();
+    }
+    String night(JSONObject a,JSONObject b){
+        long first=a.optLong("measured",-1),last=b.optLong("measured",-1);
+        int start=a.optInt("level",-1),end=b.optInt("level",-1);
+        if(first<=0||last<=0||first==last||start<0||end<0)return tr("Overnight comparison unavailable. Both reports need different capture times and recorded charge levels.","Nachtvergleich nicht verfügbar. Beide Berichte benötigen unterschiedliche Aufnahmezeiten und einen erfassten Akkustand.");
+        if(first>last)return night(b,a);
+        java.text.DateFormat format=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT,german?Locale.GERMANY:Locale.ENGLISH);
+        return tr("Charge level comparison","Nachtvergleich · Akkustand")+"\n"+format.format(new Date(first))+" · "+start+" % → "+format.format(new Date(last))+" · "+end+" %\n"+durationText((last-first)/3600000.)+tr(" apart. Change: "," Abstand. Änderung: ")+(end>start?"+":"")+(end-start)+tr(" percentage points. Use reports from the same phone and time zone. Charging between readings affects the result."," Prozentpunkte. Vergleiche dasselbe Handy in derselben Zeitzone. Zwischenzeitliches Laden beeinflusst die Differenz.");
     }
     String metric(JSONObject r){double h=r.optDouble("hours"),s=r.optDouble("screen"),d=r.optDouble("drain");return tr("Charge used per hour: ","Verbrauch pro Stunde: ")+unit(h>0&&d>=0?d/h:-1,"mAh")+tr("\nShare of time with screen on: ","\nAnteil mit aktivem Display: ")+unit(h>0&&s>=0?s/h*100:-1,"%");}
     String reportDate(JSONObject r){
@@ -250,7 +279,7 @@ public class Main extends Activity {
                 if(best.getSize()>400L*1024*1024)throw new IOException(tr("Report exceeds 400 MiB.","Bericht größer als 400 MiB."));
                 try(InputStream in=z.getInputStream(best)){report=Report.read(new InputStreamReader(in,"UTF-8"));}
             }}else try(Reader in=new InputStreamReader(new FileInputStream(file),"UTF-8")){report=Report.read(in);}
-            JSONObject r=new JSONObject();r.put("name",name);r.put("date",new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.GERMANY).format(new Date()));r.put("hours",report.hours);r.put("screen",report.screen);r.put("drain",report.drain);
+            JSONObject r=new JSONObject();r.put("name",name);r.put("date",new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",Locale.GERMANY).format(new Date()));r.put("awake",report.awake);r.put("screenCount",report.screenCount);r.put("measured",report.measured);r.put("level",report.level);r.put("hours",report.hours);r.put("screen",report.screen);r.put("drain",report.drain);
             r.put("components",new JSONObject(report.components));r.put("users",new JSONObject(report.users));r.put("wakes",new JSONObject(report.wakes));r.put("names",new JSONObject(report.names));return r;
         }finally{file.delete();}
     }

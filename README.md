@@ -1,6 +1,6 @@
 # TTN AkkuCheck
 
-[Download the signed Android APK · Version 1.4](https://github.com/starbase64/TTN-AkkuCheck/raw/refs/heads/main/downloads/TTN-AkkuCheck-1.4.apk)
+[Download the signed Android APK · Version 1.5](https://github.com/starbase64/TTN-AkkuCheck/raw/refs/heads/main/downloads/TTN-AkkuCheck-1.5.apk)
 
 ## Deutsch
 
@@ -21,3 +21,9 @@ Review time on battery, screen-on time and estimated consumption by app or devic
 ## Build
 
 Open the project root in Android Studio with Android SDK 35 installed, sync the Gradle project and build the app module.
+
+## Version 1.5
+
+Wachzeit, Systemschlaf und Displayaktivierungen werden angezeigt, sofern erfasst. Zwei vollständige Berichte können nach Aufnahmezeit und Akkustand verglichen werden. Eine Kurzfassung lässt sich über Android teilen.
+
+View awake time, sleep time and screen activations when recorded, compare charge levels across two timestamped bug reports, and share a plain-text summary.

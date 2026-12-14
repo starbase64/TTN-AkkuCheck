@@ -5,6 +5,7 @@ import java.util.regex.*;
 
 public class Report {
     static class MissingStats extends IOException {}
+    public double awake=-1; public int screenCount=-1, level=-1; public long measured=-1;
     public double hours=-1, screen=-1, drain=-1;
     public final Map<String,Double> users=new LinkedHashMap<>(), components=new LinkedHashMap<>(), wakes=new LinkedHashMap<>();
     public final Map<String,String> names=new HashMap<>();
@@ -16,6 +17,10 @@ public class Report {
     private static final Pattern UID=Pattern.compile("^(u\\d+[asi]\\d+|\\d+):$");
     private static final Pattern PACKAGE=Pattern.compile("^Package \\[([\\w.]+)\\]");
     private static final Pattern ID=Pattern.compile("^(?:userId|appId)=(\\d+)");
+    static final Pattern UPTIME=Pattern.compile("realtime,\\s*(.*?)\\s*\\([^)]*\\)\\s*uptime");
+    static final Pattern COUNT=Pattern.compile("\\)\\s*(\\d+)x(?:,|$)");
+    static final Pattern SNAPSHOT=Pattern.compile("^== dumpstate: (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})(?: |$)");
+    static final Pattern LEVEL=Pattern.compile("^level: (\\d{1,3})$");
     static double duration(String s){
         Matcher m=DURATION.matcher(s.split("[,(]",2)[0]); double h=0;boolean found=false;
         while(m.find()){found=true;String u=m.group(2);h+=Double.parseDouble(m.group(1))*(u.equals("d")?24:u.equals("h")?1:u.equals("m")?1./60:u.equals("s")?1./3600:1./3600000);}
@@ -52,21 +57,29 @@ public class Report {
     public static Report read(Reader reader)throws IOException {
         Report r=new Report(); BufferedReader in=new BufferedReader(reader,65536);
         boolean global=true;boolean active=true, power=false, chosen=false;String owner=null,pkg=null,line;
+        boolean batteryService=false,batteryState=false;int rawLevel=-1,scale=-1;
         while((line=in.readLine())!=null){
             if(line.length()>12000)continue;
             String s=line.trim();Matcher m;
+            if(r.measured<0&&(m=SNAPSHOT.matcher(s)).find()){
+                try{r.measured=java.time.LocalDateTime.parse(m.group(1).replace(' ','T')).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();}catch(java.time.DateTimeException ignored){}
+            }
+            if(s.startsWith("DUMP OF SERVICE ")||s.startsWith("------")){batteryService=s.equals("DUMP OF SERVICE battery:");batteryState=false;}
+            if(batteryService&&s.equals("Current Battery Service state:"))batteryState=true;
+            if(batteryState&&(m=LEVEL.matcher(s)).matches())rawLevel=Integer.parseInt(m.group(1));
+            if(batteryState&&s.matches("scale: [0-9]{1,3}"))scale=Integer.parseInt(s.substring(7));
             if((m=PACKAGE.matcher(s)).find())pkg=m.group(1);
             else if(pkg!=null&&(m=ID.matcher(s)).find()){r.name(m.group(1),pkg);pkg=null;}
             if(s.startsWith("Statistics since last charge:")||s.startsWith("Statistics since last full charge:")){
-                if(!chosen){r.hours=-1;r.screen=-1;r.drain=-1;r.users.clear();r.components.clear();r.wakes.clear();}
+                if(!chosen){r.awake=-1;r.screenCount=-1;r.hours=-1;r.screen=-1;r.drain=-1;r.users.clear();r.components.clear();r.wakes.clear();}
                 active=!chosen;chosen=true;power=false;owner=null;continue;
             }
             if(s.startsWith("Statistics since ")||s.startsWith("DUMP OF SERVICE ")||s.startsWith("------ DUMPSYS")){
                 active=!chosen;power=false;owner=null;continue;
             }
             if(!active)continue;
-            if(s.startsWith("Time on battery:")&&r.hours<0)r.hours=duration(s.substring(16));
-            if(s.startsWith("Screen on:")&&r.screen<0)r.screen=duration(s.substring(10));
+            if(s.startsWith("Time on battery:")&&r.hours<0){r.hours=duration(s.substring(16));if((m=UPTIME.matcher(s)).find()){double awake=duration(m.group(1));if(awake<=r.hours)r.awake=awake;}}
+            if(s.startsWith("Screen on:")&&r.screen<0){r.screen=duration(s.substring(10));if((m=COUNT.matcher(s)).find())try{r.screenCount=Integer.parseInt(m.group(1));}catch(NumberFormatException ignored){}}
             if(s.startsWith("Estimated power use (mAh)")){power=true;global=true;owner=null;continue;}
             if(power){
                 if(s.startsWith("(on battery"))global=false;
@@ -81,6 +94,7 @@ public class Report {
             }
         }
         if(r.hours<0&&r.drain<0&&r.users.isEmpty()&&r.components.isEmpty()&&r.wakes.isEmpty())throw new MissingStats();
+        if(scale>0&&rawLevel>=0&&rawLevel<=scale)r.level=(int)Math.round(100.0*rawLevel/scale);
         return r;
     }
 }
