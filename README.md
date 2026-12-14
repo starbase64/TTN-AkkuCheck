@@ -1,2 +1,23 @@
-# TTN-AkkuCheck
-Android battery usage explained. Analyze bug reports locally in English or German.
+# TTN AkkuCheck
+
+[Download the signed Android APK · Version 1.4](https://github.com/starbase64/TTN-AkkuCheck/raw/refs/heads/main/downloads/TTN-AkkuCheck-1.4.apk)
+
+## Deutsch
+
+TTN AkkuCheck erklärt den Akkuverbrauch deines Android-Geräts. Die App wertet Fehlerberichte direkt auf dem Handy aus. Du siehst unter anderem die Zeit ohne Ladegerät, die Bildschirmzeit und den geschätzten Verbrauch von Apps und Gerätefunktionen.
+
+1. Lade die APK auf ein Gerät mit Android 10 oder neuer und öffne sie zur Installation.
+2. Erstelle in den Android-Entwickleroptionen einen Fehlerbericht. Tippe auf die Benachrichtigung, sobald er fertig ist, und teile ihn mit TTN AkkuCheck. Die geteilte Datei wird in Downloads gespeichert.
+3. Alternativ kannst du in der App eine vorhandene Berichts-ZIP oder eine batterystats-Textdatei öffnen. Unter den technischen Details findest du die Einzelwerte.
+
+Die App übernimmt Hell- und Dunkelmodus vom System. Bei deutscher Systemsprache erscheint sie auf Deutsch, sonst auf Englisch. Der geschätzte Verbrauch in mAh beschreibt den Berichtszeitraum und erlaubt keine Aussage zur verbleibenden Akkukapazität.
+
+## English
+
+TTN AkkuCheck explains battery usage on Android 10 and later. Download and open the APK above to install it. In Android Developer options, select **Take bug report**. When the report is ready, share it with TTN AkkuCheck. The app saves the shared file to Downloads and analyzes it on your device. You can also open an existing bug report ZIP or a batterystats text file from within the app.
+
+Review time on battery, screen-on time and estimated consumption by app or device feature. Expand the technical details or compare two saved reports. Consumption estimates describe charge used during the reporting period. They do not measure battery health. The interface follows the system theme and uses German on German-language devices and English elsewhere.
+
+## Build
+
+Open the project root in Android Studio with Android SDK 35 installed, sync the Gradle project and build the app module.

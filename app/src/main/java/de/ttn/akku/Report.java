@@ -1,0 +1,86 @@
+package de.ttn.akku;
+import java.io.*;
+import java.util.*;
+import java.util.regex.*;
+
+public class Report {
+    static class MissingStats extends IOException {}
+    public double hours=-1, screen=-1, drain=-1;
+    public final Map<String,Double> users=new LinkedHashMap<>(), components=new LinkedHashMap<>(), wakes=new LinkedHashMap<>();
+    public final Map<String,String> names=new HashMap<>();
+    private static final Pattern DURATION=Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(ms|d|h|m|s)\\b");
+    private static final Pattern POWER=Pattern.compile("(?i)^Uid\\s+(\\w+):\\s*([0-9.]+)");
+    private static final Pattern COMPONENT=Pattern.compile("^([a-z][a-zA-Z _-]*):\\s*([0-9.]+)(?:\\s|$)");
+    private static final Pattern DRAIN=Pattern.compile("(?i)Computed drain:\\s*([0-9.]+)");
+    private static final Pattern WAKE=Pattern.compile("(?i)^Wake lock (.{1,180}?):\\s*(.*?)\\s+partial\\b");
+    private static final Pattern UID=Pattern.compile("^(u\\d+[asi]\\d+|\\d+):$");
+    private static final Pattern PACKAGE=Pattern.compile("^Package \\[([\\w.]+)\\]");
+    private static final Pattern ID=Pattern.compile("^(?:userId|appId)=(\\d+)");
+    static double duration(String s){
+        Matcher m=DURATION.matcher(s.split("[,(]",2)[0]); double h=0;boolean found=false;
+        while(m.find()){found=true;String u=m.group(2);h+=Double.parseDouble(m.group(1))*(u.equals("d")?24:u.equals("h")?1:u.equals("m")?1./60:u.equals("s")?1./3600:1./3600000);}
+        return found?h:-1;
+    }
+    static String uid(String id){
+        if(!id.matches("u\\d+a\\d+"))return id;
+        String[] parts=id.substring(1).split("a");return Long.toString(Long.parseLong(parts[0])*100000+10000+Long.parseLong(parts[1]));
+    }
+    private void name(String id,String pkg){
+        String old=names.get(id);
+        if(old==null)names.put(id,pkg);
+        else if(!Arrays.asList(old.split(", ")).contains(pkg)&&old.length()<250)names.put(id,old+", "+pkg);
+    }
+    static java.util.zip.ZipEntry findEntry(java.util.zip.ZipFile zip){
+        java.util.zip.ZipEntry best=null;
+        int rank=0;
+        Enumeration<? extends java.util.zip.ZipEntry> entries=zip.entries();
+        while(entries.hasMoreElements()){
+            java.util.zip.ZipEntry entry=entries.nextElement();
+            if(entry.isDirectory()||entry.getSize()==0)continue;
+            String path=entry.getName().toLowerCase(Locale.ROOT);
+            String base=path.substring(path.lastIndexOf('/')+1);
+            int score;
+            if(base.startsWith("bugreport")&&base.endsWith(".txt"))score=4;
+            else if(base.equals("dumpstate.txt"))score=3;
+            else if(base.contains("batterystats")&&base.endsWith(".txt"))score=1;
+            else continue;
+            if(!path.contains("/"))score+=2;
+            if(score>rank){rank=score;best=entry;}
+        }
+        return best;
+    }
+    public static Report read(Reader reader)throws IOException {
+        Report r=new Report(); BufferedReader in=new BufferedReader(reader,65536);
+        boolean global=true;boolean active=true, power=false, chosen=false;String owner=null,pkg=null,line;
+        while((line=in.readLine())!=null){
+            if(line.length()>12000)continue;
+            String s=line.trim();Matcher m;
+            if((m=PACKAGE.matcher(s)).find())pkg=m.group(1);
+            else if(pkg!=null&&(m=ID.matcher(s)).find()){r.name(m.group(1),pkg);pkg=null;}
+            if(s.startsWith("Statistics since last charge:")||s.startsWith("Statistics since last full charge:")){
+                if(!chosen){r.hours=-1;r.screen=-1;r.drain=-1;r.users.clear();r.components.clear();r.wakes.clear();}
+                active=!chosen;chosen=true;power=false;owner=null;continue;
+            }
+            if(s.startsWith("Statistics since ")||s.startsWith("DUMP OF SERVICE ")||s.startsWith("------ DUMPSYS")){
+                active=!chosen;power=false;owner=null;continue;
+            }
+            if(!active)continue;
+            if(s.startsWith("Time on battery:")&&r.hours<0)r.hours=duration(s.substring(16));
+            if(s.startsWith("Screen on:")&&r.screen<0)r.screen=duration(s.substring(10));
+            if(s.startsWith("Estimated power use (mAh)")){power=true;global=true;owner=null;continue;}
+            if(power){
+                if(s.startsWith("(on battery"))global=false;
+                if((m=DRAIN.matcher(s)).find())r.drain=Double.parseDouble(m.group(1));
+                else if((m=POWER.matcher(s)).find())r.users.put(uid(m.group(1)),Double.parseDouble(m.group(2)));
+                else if(global&&(m=COMPONENT.matcher(s)).find())r.components.put(m.group(1),Double.parseDouble(m.group(2)));
+                else if(s.isEmpty()||UID.matcher(s).matches()||s.startsWith("All partial wake locks"))power=false;
+            }
+            if((m=UID.matcher(s)).matches())owner=uid(m.group(1));
+            if(owner!=null&&(m=WAKE.matcher(s)).find()){
+                double h=duration(m.group(2));if(h>0&&r.wakes.size()<5000)r.wakes.put(owner+" · "+m.group(1),h);
+            }
+        }
+        if(r.hours<0&&r.drain<0&&r.users.isEmpty()&&r.components.isEmpty()&&r.wakes.isEmpty())throw new MissingStats();
+        return r;
+    }
+}
