@@ -23,10 +23,10 @@ public class Main extends Activity {
     public void onCreate(Bundle b){android.content.res.Configuration config=getResources().getConfiguration();
         german="de".equals(config.getLocales().get(0).getLanguage());
         dark=true;
-        setTheme(android.R.style.Theme_Material_NoActionBar);
-        super.onCreate(b);
-        ink=0xfff1f7fc;accent=0xff57e7c7;background=0xff08121c;surface=0xff112130;
+        setTheme(android.R.style.Theme_Material_NoActionBar);super.onCreate(b);
+        ink=Ocean.TEXT;accent=Ocean.MINT;background=Ocean.BG;surface=Ocean.CARD;
         getWindow().setNavigationBarColor(0xff101f2c);
+        tab=b==null?0:b.getInt("tab",0);
         try{history=new JSONArray(getPreferences(0).getString("reports","[]"));}catch(Exception e){history=new JSONArray();}
         selected=b==null?0:Math.min(b.getInt("selected"),Math.max(0,history.length()-1)); draw();
         if(b==null)receiveShare(getIntent());
@@ -35,23 +35,34 @@ public class Main extends Activity {
         super.onConfigurationChanged(config);
         if(busy)refreshPending=true;else recreate();
     }
-    protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("selected",selected);}
+    protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("selected",selected);b.putInt("tab",tab);}
     protected void onResume(){super.onResume();tick.run();}
     protected void onPause(){timer.removeCallbacks(tick);super.onPause();}
     int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
-    TextView label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextColor(ink);v.setTextSize(size);v.setPadding(0,dp(5),0,dp(5));page.addView(v);return v;}
-    void title(String t){TextView v=label(t,21);v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);v.setPadding(0,dp(21),0,dp(4));}
-    void button(String t,Runnable action){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextColor(accent);page.addView(b);b.setEnabled(!busy);b.setOnClickListener(v->action.run());}
+    int tab=0;
+    TextView heat,state;
+    ProgressBar charge;
+    void go(int n){tab=n;draw();}
+    @Override public void onBackPressed(){if(tab!=0)go(0);else super.onBackPressed();}
+    TextView label(String t,int size){
+        TextView v=new TextView(this);v.setText(t);v.setTextColor(size<=15?Ocean.SUB:ink);v.setTextSize(size);v.setLineSpacing(dp(2),1);
+        v.setPadding(0,dp(5),0,dp(5));page.addView(v);return v;
+    }
+    void title(String t){TextView v=label(t,17);v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);v.setPadding(0,dp(18),0,dp(3));}
+    void button(String t,Runnable action){
+        Button b=new Button(this);b.setText(t);
+        Ocean.action(b,t.startsWith(tr("Delete","Gespeicherte Auswertung löschen"))?2:0);
+        page.addView(b,-1,-2);b.setEnabled(!busy);b.setAlpha(busy?.55f:1f);b.setOnClickListener(v->action.run());
+    }
     String fmt(double n){return String.format(german?Locale.GERMANY:Locale.ENGLISH,"%.2f",n);}
     void card(String heading) {
         page=new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16),dp(10),dp(16),dp(12));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(surface);bg.setCornerRadius(dp(18));page.setBackground(bg);
+        page.setBackground(Ocean.card(this,root.getChildCount()==0));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);
         root.addView(page,lp);
-        TextView header=label(heading,20);header.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);header.setTextColor(accent);
+        TextView header=label(heading,17);header.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);header.setTextColor(ink);
     }
     String durationText(double h){
         if(h<0)return tr("not reported","nicht angegeben");
@@ -82,7 +93,25 @@ public class Main extends Activity {
         int level=i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1),scale=i.getIntExtra(BatteryManager.EXTRA_SCALE,100);
         int status=getSystemService(PowerManager.class).getCurrentThermalStatus();
         String[] states={"normal",tr("slightly elevated","leicht erhöht"),tr("moderately elevated","mäßig erhöht"),tr("high","stark erhöht"),tr("critical","kritisch"),tr("emergency","Notfall"),tr("shutdown","Abschaltung")};
-        live.setText(tr("Charge level: ","Ladestand: ")+(level>=0&&scale>0?Math.round(level*100f/scale)+" %":"–")+tr("\nBattery temperature: ","\nAkkutemperatur: ")+(temp==Integer.MIN_VALUE?"–":fmt(temp/10.)+" °C")+tr("\nDevice thermal status: ","\nWärmebelastung des Geräts: ")+(status>=0&&status<states.length?states[status]:tr("unknown","unbekannt")));
+        int percent=level>=0&&scale>0?Math.round(level*100f/scale):-1;
+        live.setText(percent<0?"—":percent+" %");charge.setProgress(Math.max(0,percent));
+        heat.setText(temp==Integer.MIN_VALUE?"—":String.format(german?Locale.GERMANY:Locale.ENGLISH,"%.1f °C",temp/10.));
+        state.setText(status>=0&&status<states.length?states[status]:tr("unknown","unbekannt"));
+        state.setTextColor(status>2?Ocean.RED:status>0?Ocean.GOLD:accent);
+    }
+    TextView metricRow(String name,int color){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(9),0,dp(5));page.addView(row,-1,-2);
+        TextView caption=new TextView(this);caption.setText(name);caption.setTextSize(14);caption.setTextColor(Ocean.SUB);
+        row.addView(caption,new LinearLayout.LayoutParams(0,-2,1.15f));
+        TextView value=new TextView(this);value.setTextSize(16);value.setTextColor(color);value.setGravity(Gravity.END);value.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        row.addView(value,new LinearLayout.LayoutParams(0,-2,1));return value;
+    }
+    void importer(){
+        button(busy?tr("Analyzing report …","Bericht wird ausgewertet …"):tr("Open bug report","Fehlerbericht öffnen"),()->{
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(i,1);
+        });
+        Ocean.action((Button)page.getChildAt(page.getChildCount()-1),1);
     }
     void openDeveloperOptions(){
         int enabled=-1;
@@ -106,24 +135,59 @@ public class Main extends Activity {
             }).show();
     }
     void draw(){
-        ScrollView scroll=new ScrollView(this);page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(20),dp(16),dp(20),dp(28));
-        scroll.setBackgroundColor(background);root=page;scroll.addView(root);getWindow().setStatusBarColor(dark?background:0xff006861);setContentView(scroll);
-        label("TTN AkkuCheck",30).setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        timelineCard(history.optJSONObject(selected));
-        card(tr("Your phone right now","Jetzt auf deinem Handy"));live=label("",16);updateLive();de.ttn.ui.AppInfo.header(this,root,"https://github.com/starbase64/TTN-AkkuCheck",()->de.ttn.update.UpdateCatalog.check(this,"TTN-AkkuCheck","TTN-AkkuCheck-",true));
-        card(tr("Analyze a report","Bericht auswerten"));button(busy?tr("Analyzing report …","Bericht wird ausgewertet …"):tr("Open bug report","Fehlerbericht öffnen"),()->{
-            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
-            startActivityForResult(i,1);
-        });
-        button(tr("Open Developer options","Entwickleroptionen öffnen"),this::openDeveloperOptions);
-        label(tr("Select Take bug report there, then share the finished report with AkkuCheck.","Wähle dort „Fehlerbericht erstellen“ und teile den fertigen Bericht mit AkkuCheck."),15);
-        if(history.length()==0){
-            title(tr("Your first report","Erste Auswertung"));label(tr("Open an Android bug report ZIP or a batterystats text file. Analysis runs on your phone.","Öffne einen Android-Fehlerbericht als ZIP oder einen batterystats-Text. Die Analyse läuft auf deinem Handy."),16);
-            label(tr("In Developer options, select “Take bug report”. When the notification appears, share the report with TTN AkkuCheck.","Einen Bericht erstellst du in den Entwickleroptionen unter „Fehlerbericht erstellen“. Warte auf die Benachrichtigung und wähle beim Teilen TTN AkkuCheck."),15);return;
+        live=null;
+        LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setBackgroundColor(background);
+        shell.addView(Ocean.brand(this,"TTN AkkuCheck","battery"),-1,-2);
+        de.ttn.ui.AppInfo.header(this,shell,"https://github.com/starbase64/TTN-AkkuCheck",()->de.ttn.update.UpdateCatalog.check(this,"TTN-AkkuCheck","TTN-AkkuCheck-",true));
+        ScrollView scroll=new ScrollView(this);page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(15),0,dp(15),dp(26));
+        root=page;scroll.addView(root);getWindow().setStatusBarColor(background);
+        shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        Ocean.Nav nav=new Ocean.Nav(this,new String[]{tr("Overview","Übersicht"),tr("Timeline","Kurve"),tr("Analysis","Analyse"),tr("Reports","Berichte")},new String[]{"home","curve","bars","files"},this::go);
+        nav.show(tab);shell.addView(nav,-1,-2);setContentView(shell);
+        JSONObject report=history.optJSONObject(selected);
+        if(tab==1){
+            timelineCard(report);
+            if(history.length()>1)button(tr("Choose a saved report","Gespeicherte Auswertung wählen"),()->choose(false));
+            importer();return;
+        }
+        if(tab==0){
+            card(tr("Current charge","Aktueller Ladestand"));live=label("",42);
+            live.setTextColor(accent);live.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            charge=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);charge.setMax(100);
+            charge.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));page.addView(charge,-1,dp(14));
+            heat=metricRow(tr("Battery temperature","Akkutemperatur"),Ocean.GOLD);
+            state=metricRow(tr("Thermal status","Wärmebelastung"),accent);updateLive();
+            if(report!=null){
+                card(tr("Selected report","Ausgewählter Bericht"));label(reportDate(report),14);
+                metricRow(tr("Time on battery","Akkubetrieb"),ink).setText(durationText(report.optDouble("hours",-1)));
+                metricRow(tr("Screen time","Displayzeit"),Ocean.BLUE).setText(durationText(report.optDouble("screen",-1)));
+                double used=report.optDouble("drain",-1);
+                if(used>=0)metricRow(tr("Charge used","Verbrauch"),Ocean.GOLD).setText(Math.round(used)+" mAh");
+                button(tr("Battery timeline","Akkukurve öffnen"),()->go(1));
+                button(tr("View analysis","Analyse anzeigen"),()->go(2));
+            }
+            card(tr("Import report","Bericht importieren"));importer();
+            button(tr("How to create a report","Wie erstelle ich einen Bericht?"),()->go(3));
+            return;
+        }
+        if(tab==3||report==null){
+            card(tr("Analyze a report","Bericht auswerten"));importer();
+            label(tr("In Developer options, select Take bug report. When ready, share the ZIP with AkkuCheck. Analysis runs on this phone.","Wähle in den Entwickleroptionen „Fehlerbericht erstellen“. Teile die fertige ZIP mit AkkuCheck. Die Auswertung läuft auf diesem Handy."),15);
+            button(tr("Open Developer options","Entwickleroptionen öffnen"),this::openDeveloperOptions);
+            if(report!=null){
+                card(tr("Saved reports","Gespeicherte Berichte")+" · "+history.length());
+                label(reportDate(report),15);label(report.optString("name"),14);
+                if(history.length()>1){
+                    button(tr("Choose a saved report","Gespeicherte Auswertung wählen"),()->choose(false));
+                    button(tr("Compare two reports","Zwei Berichte vergleichen"),()->choose(true));
+                }
+                button(tr("View analysis","Analyse anzeigen"),()->go(2));
+                button(tr("Delete saved report","Gespeicherte Auswertung löschen"),()->new AlertDialog.Builder(this).setMessage(tr("Delete this report?","Diese Auswertung löschen?")).setNegativeButton(tr("Cancel","Abbrechen"),null).setPositiveButton(tr("Delete","Löschen"),(a,b)->{history.remove(selected);selected=0;save();draw();}).show());
+            }else button(tr("Try a sample timeline","Beispielkurve ansehen"),()->go(1));
+            return;
         }
         try{
             JSONObject r=history.getJSONObject(selected);
-            if(history.length()>1)button(tr("Choose a saved report","Gespeicherte Auswertung wählen"),()->choose(false));
             card(tr("Your usage during this report","Deine Nutzung im Bericht"));label(tr("Imported on ","Importiert am ")+reportDate(r),14);
             double h=r.getDouble("hours"),screen=r.getDouble("screen"),drain=r.getDouble("drain");
             label(tr("Time on battery: ","Zeit ohne Ladegerät: ")+durationText(h),18);
@@ -153,7 +217,7 @@ public class Main extends Activity {
             graphs(r);
             card(tr("Breakdown","Einzelwerte"));
             LinearLayout panel=page;
-            Button toggle=new Button(this);toggle.setText(tr("Show technical details","Technische Details anzeigen"));toggle.setAllCaps(false);panel.addView(toggle);
+            Button toggle=new Button(this);toggle.setText(tr("Show technical details","Technische Details anzeigen"));toggle.setAllCaps(false);Ocean.action(toggle,1);panel.addView(toggle,-1,-2);
             LinearLayout details=new LinearLayout(this);details.setOrientation(1);panel.addView(details);page=details;
             label(r.getString("name"),14);
             rows(r,"components",tr("Device features","Gerätefunktionen"),"mAh",false);
@@ -197,7 +261,7 @@ public class Main extends Activity {
     }
     void bar(String caption,double value,double maximum){
         if(value<0||maximum<=0||value>maximum)return;
-        label(caption,15);
+        label(caption,15).setTextColor(ink);
         ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);bar.setProgress((int)Math.round(1000*value/maximum));
         bar.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
@@ -240,7 +304,7 @@ public class Main extends Activity {
         label(report==null?tr("Open a bug report to view your battery timeline.","Öffne einen Fehlerbericht, um deinen Akkuverlauf zu sehen."):
             tr("This analysis has fewer than two usable readings at different times. Open the original Android bug report ZIP. Usage totals alone cannot show when the level changed.","Diese Auswertung enthält weniger als zwei nutzbare Akkustände zu unterschiedlichen Zeiten. Öffne die ursprüngliche Android-Fehlerbericht-ZIP. Aus Summenwerten allein lässt sich der zeitliche Verlauf nicht ablesen."),15);
         LinearLayout host=page;
-        Button demo=new Button(this);demo.setAllCaps(false);demo.setText(tr("Try an example curve","Beispielkurve ausprobieren"));host.addView(demo);
+        Button demo=new Button(this);demo.setAllCaps(false);demo.setText(tr("Try an example curve","Beispielkurve ausprobieren"));Ocean.action(demo,1);host.addView(demo,-1,-2);
         demo.setOnClickListener(v->{
             LinearLayout previous=page;page=host;
             try{
@@ -259,6 +323,7 @@ public class Main extends Activity {
         JSONArray events=r.optJSONArray("phases");
         final int[] pick={-1,-1};
         TextView selection=label(tr("Tap the start and end of an interval.","Tippe Anfang und Ende eines Zeitraums an."),15);
+        selection.setTextColor(accent);
         View plot=new View(this){
             @Override public boolean onTouchEvent(android.view.MotionEvent e){
                 if(e.getAction()==android.view.MotionEvent.ACTION_UP){
@@ -282,18 +347,28 @@ public class Main extends Activity {
                 float top=dp(12),height=getHeight()-dp(83),left=dp(48),width=getWidth()-left-dp(8);
                 pen.setTextSize(dp(12));pen.setStrokeWidth(dp(1));
                 for(int v=0;v<=100;v+=50){float y=top+height*(1-v/100f);pen.setColor(ink);c.drawText(v+" %",0,y+dp(4),pen);pen.setAlpha(55);c.drawLine(left,y,left+width,y,pen);}
+                android.graphics.Path area=new android.graphics.Path();area.moveTo(left,top+height);
+                for(int i=0;i<times.length;i++)area.lineTo(left+width*((times[i]-times[0])/(float)span),top+height*(1-values[i]/100f));
+                area.lineTo(left+width,top+height);area.close();
+                pen.setShader(new android.graphics.LinearGradient(0,top,0,top+height,0x7757e7c7,0x0557e7c7,android.graphics.Shader.TileMode.CLAMP));
+                pen.setAlpha(255);c.drawPath(area,pen);pen.setShader(null);
+                if(pick[1]>=0){
+                    float l=left+width*((times[Math.min(pick[0],pick[1])]-times[0])/(float)span);
+                    float rr=left+width*((times[Math.max(pick[0],pick[1])]-times[0])/(float)span);
+                    pen.setColor(0x33ffc068);c.drawRect(l,top,rr,top+height,pen);
+                }
                 pen.setColor(accent);pen.setStrokeWidth(dp(2));
                 float x=left,y=top+height*(1-values[0]/100f);
                 for(int i=1;i<times.length;i++){float nx=left+width*((times[i]-times[0])/(float)span),ny=top+height*(1-values[i]/100f);c.drawLine(x,y,nx,ny,pen);x=nx;y=ny;}
                 for(int track=1;track<=2;track++){
                     float yBand=top+height+dp(track==1?22:47);
                     pen.setColor(ink);pen.setTextSize(dp(10));c.drawText(track==1?tr("Screen","Display"):tr("Power","Strom"),0,yBand+dp(4),pen);
-                    pen.setColor(dark?0xff707070:0xff989898);c.drawLine(left,yBand,left+width,yBand,pen);
+                    pen.setColor(Ocean.LINE);c.drawLine(left,yBand,left+width,yBand,pen);
                     if(events!=null)for(int j=0;j<events.length();j++){
                         JSONArray row=events.optJSONArray(j);int state=row.optInt(track,-1);if(state<0)continue;
                         float x1=left+width*((row.optLong(0)-times[0])/(float)span);
                         float x2=j+1<events.length()?left+width*((events.optJSONArray(j+1).optLong(0)-times[0])/(float)span):left+width;
-                        pen.setColor(state==1?accent:(dark?0xff526361:0xffcbd6d3));c.drawRect(x1,yBand-dp(5),x2,yBand+dp(5),pen);
+                        pen.setColor(state==1?(track==1?Ocean.BLUE:Ocean.GOLD):0xff354a5a);c.drawRect(x1,yBand-dp(5),x2,yBand+dp(5),pen);
                     }
                 }
                 for(int index:pick)if(index>=0){
@@ -426,7 +501,7 @@ public class Main extends Activity {
         new Thread(()->{
             try{
                 JSONObject r=readUri(uri,shared);
-                runOnUiThread(()->{if(isDestroyed())return;JSONArray next=new JSONArray();next.put(r);for(int i=0;i<Math.min(11,history.length());i++)next.put(history.opt(i));history=next;selected=0;if(shared)Toast.makeText(this,tr("Bug report saved to Downloads","Fehlerbericht in Downloads gespeichert"),Toast.LENGTH_LONG).show();save();endImport();});
+                runOnUiThread(()->{if(isDestroyed())return;JSONArray next=new JSONArray();next.put(r);for(int i=0;i<Math.min(11,history.length());i++)next.put(history.opt(i));history=next;selected=0;tab=1;if(shared)Toast.makeText(this,tr("Bug report saved to Downloads","Fehlerbericht in Downloads gespeichert"),Toast.LENGTH_LONG).show();save();endImport();});
             }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;endImport();new AlertDialog.Builder(this).setTitle(tr("Import failed","Import fehlgeschlagen")).setMessage(e instanceof Report.MissingStats?tr("No readable Android battery statistics found. Choose a full bug report or a batterystats text file.","Keine lesbare Android-Akkustatistik gefunden. Bitte den vollständigen Fehlerbericht oder einen batterystats-Text auswählen."):e.getLocalizedMessage()).setPositiveButton("OK",null).show();});}
         }).start();
     }
