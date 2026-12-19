@@ -2,5 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'de.ttn.akkucheck'
  compileSdk 35
- defaultConfig { applicationId 'de.ttn.akkucheck'; minSdk 29; targetSdk 34; versionCode 10; versionName '1.9' }
+ defaultConfig { applicationId 'de.ttn.akkucheck'; minSdk 29; targetSdk 34; versionCode 12; versionName '2.1' }
 }
+
+dependencies { implementation platform('com.google.firebase:firebase-bom:33.7.0'); implementation 'com.google.firebase:firebase-messaging' }

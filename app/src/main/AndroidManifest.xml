@@ -1,6 +1,9 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="de.ttn.akkucheck" android:versionCode="10" android:versionName="1.9">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34"/>
-<application android:icon="@mipmap/launcher" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar" android:label="TTN AkkuCheck">
+<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.INTERNET"/><application android:icon="@mipmap/launcher" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar" android:label="TTN AkkuCheck">
+<activity android:name="de.ttn.update.UpdateInstall" android:exported="false"/>
+
 <activity android:configChanges="uiMode|locale|layoutDirection" android:name="de.ttn.akku.Main" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><intent-filter>
 <action android:name="android.intent.action.SEND"/>
 <action android:name="android.intent.action.SEND_MULTIPLE"/>
@@ -8,4 +11,4 @@
 <data android:mimeType="application/*"/>
 <data android:mimeType="text/plain"/>
 </intent-filter></activity>
-</application></manifest>
+<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/><service android:name="de.ttn.update.ReleasePush" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service><activity android:name="de.ttn.update.PushSetup" android:theme="@android:style/Theme.Material.Dialog.Alert" android:exported="false"/></application></manifest>

@@ -22,12 +22,11 @@ public class Main extends Activity {
     final Runnable tick=new Runnable(){public void run(){updateLive();timer.postDelayed(this,5000);}};
     public void onCreate(Bundle b){android.content.res.Configuration config=getResources().getConfiguration();
         german="de".equals(config.getLocales().get(0).getLanguage());
-        dark=(config.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        setTheme(dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+        dark=true;
+        setTheme(android.R.style.Theme_Material_NoActionBar);
         super.onCreate(b);
-        ink=dark?0xffedf5f2:0xff19313b;accent=dark?0xff87dece:0xff006861;
-        background=dark?0xff101816:0xfff5f9f7;surface=dark?0xff20302c:Color.WHITE;
-        getWindow().setNavigationBarColor(dark?background:0xff183c36);
+        ink=0xfff1f7fc;accent=0xff57e7c7;background=0xff08121c;surface=0xff112130;
+        getWindow().setNavigationBarColor(0xff101f2c);
         try{history=new JSONArray(getPreferences(0).getString("reports","[]"));}catch(Exception e){history=new JSONArray();}
         selected=b==null?0:Math.min(b.getInt("selected"),Math.max(0,history.length()-1)); draw();
         if(b==null)receiveShare(getIntent());
@@ -111,7 +110,7 @@ public class Main extends Activity {
         scroll.setBackgroundColor(background);root=page;scroll.addView(root);getWindow().setStatusBarColor(dark?background:0xff006861);setContentView(scroll);
         label("TTN AkkuCheck",30).setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         timelineCard(history.optJSONObject(selected));
-        card(tr("Your phone right now","Jetzt auf deinem Handy"));live=label("",16);updateLive();
+        card(tr("Your phone right now","Jetzt auf deinem Handy"));live=label("",16);updateLive();de.ttn.ui.AppInfo.header(this,root,"https://github.com/starbase64/TTN-AkkuCheck",()->de.ttn.update.UpdateCatalog.check(this,"TTN-AkkuCheck","TTN-AkkuCheck-",true));
         card(tr("Analyze a report","Bericht auswerten"));button(busy?tr("Analyzing report …","Bericht wird ausgewertet …"):tr("Open bug report","Fehlerbericht öffnen"),()->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
             startActivityForResult(i,1);
